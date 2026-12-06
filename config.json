@@ -1,0 +1,10 @@
+{
+  "server": {
+    "http_port": ":8083",
+    "rtsp_port": ":5541",
+    "token": "",
+    "ice_servers": [],
+    "ice_candidates": [],
+    "webrtc_port": 0
+  }
+}
