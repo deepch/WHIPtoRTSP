@@ -102,6 +102,13 @@ func newPacketizer(c av.CodecData) *packetizer {
 	return p
 }
 
+// setCodec takes new H264 parameter sets.
+func (p *packetizer) setCodec(c av.CodecData) {
+	if h, ok := c.(h264parser.CodecData); ok {
+		p.sps, p.pps = h.SPS(), h.PPS()
+	}
+}
+
 func (p *packetizer) timestamp(t time.Duration) uint32 {
 	return p.offset + uint32(int64(t)*int64(p.m.clock)/int64(time.Second))
 }

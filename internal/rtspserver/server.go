@@ -110,7 +110,13 @@ func (c *conn) serve() {
 		}
 	}()
 	for {
-		c.nc.SetReadDeadline(time.Now().Add(readTimeout))
+		// While playing, clients need not send keep-alives (many NVRs
+		// do not); a dead viewer is found by the write deadline instead.
+		if c.playing {
+			c.nc.SetReadDeadline(time.Time{})
+		} else {
+			c.nc.SetReadDeadline(time.Now().Add(readTimeout))
+		}
 		b, err := c.r.Peek(1)
 		if err != nil {
 			return
@@ -237,7 +243,7 @@ func (c *conn) handle(req *request) bool {
 		if st == nil {
 			return c.reply(req, 404, "Not Found", nil, "") == nil
 		}
-		sdp, err := describe(st.Codecs)
+		sdp, err := describe(st.Codecs())
 		if err != nil {
 			log.Printf("rtsp %s: %v", name, err)
 			return c.reply(req, 415, "Unsupported Media Type", nil, "") == nil
@@ -261,7 +267,7 @@ func (c *conn) handle(req *request) bool {
 		if track < 0 {
 			track = 0
 		}
-		if track >= len(st.Codecs) {
+		if track >= len(st.Codecs()) {
 			return c.reply(req, 404, "Not Found", nil, "") == nil
 		}
 		transport := req.header.Get("Transport")
@@ -349,6 +355,12 @@ func (c *conn) play(st *hub.Stream, stop chan struct{}) {
 		p := pks[int(pkt.Idx)]
 		if p == nil {
 			continue
+		}
+		if pkt.IsKeyFrame {
+			// New SPS/PPS go in front of key frames after a codec change.
+			if cs, err := cur.Streams(); err == nil && int(pkt.Idx) < len(cs) {
+				p.setCodec(cs[pkt.Idx])
+			}
 		}
 		ch := c.tracks[int(pkt.Idx)]
 		c.wmu.Lock()

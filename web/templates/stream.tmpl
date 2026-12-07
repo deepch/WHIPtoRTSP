@@ -1,0 +1,61 @@
+{{ template "head" . }}
+<body class="min-h-screen bg-[#f6f7f9] text-slate-900 antialiased" data-page="stream">
+  {{ template "header" . }}
+  <main class="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8 lg:py-8">
+    {{ template "sidebar" . }}
+    <section class="min-w-0">
+      <div id="card" data-state="waiting" class="group overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+        <div class="relative bg-slate-950 px-5 py-6 text-white sm:px-6 sm:py-8">
+          <span class="inline-flex items-center gap-1.5 rounded-md bg-white/90 px-2 py-1 text-xs font-semibold text-slate-900 shadow-sm">
+            <span id="badge-dot" class="size-1.5 rounded-full bg-amber-400"></span>
+            <span id="badge-text">WAITING</span>
+          </span>
+          <h1 id="title" class="mt-4 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{{ .Stream }}</h1>
+          <p id="subtitle" class="mt-1 truncate text-sm text-slate-400">Waiting for a publisher on <span class="font-mono">/whip/{{ .Stream }}</span></p>
+
+          <dl class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
+              <dt class="text-xs text-slate-400">Video</dt>
+              <dd id="video" class="mt-1 truncate text-sm font-medium">—</dd>
+            </div>
+            <div class="rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
+              <dt class="text-xs text-slate-400">Audio</dt>
+              <dd id="audio" class="mt-1 truncate text-sm font-medium">—</dd>
+            </div>
+            <div class="rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
+              <dt class="text-xs text-slate-400">Bitrate</dt>
+              <dd id="rate" class="mt-1 truncate text-sm font-medium tabular-nums">—</dd>
+            </div>
+            <div class="rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
+              <dt class="text-xs text-slate-400">RTSP viewers</dt>
+              <dd id="viewers" class="mt-1 truncate text-sm font-medium tabular-nums">—</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-5 px-5 py-5 sm:px-6">
+          <div>
+            <p class="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">Watch over RTSP</p>
+            {{ template "copy" (printf "%s%s" .RTSPBase .Stream) }}
+          </div>
+          <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 text-xs">
+            <p class="text-xs font-medium uppercase tracking-wide text-slate-400">Commands</p>
+            {{ template "copy" (printf "ffplay -rtsp_transport tcp %s%s" .RTSPBase .Stream) }}
+            {{ template "copy" (printf "ffmpeg -rtsp_transport tcp -i %s%s -c copy %s.mkv" .RTSPBase .Stream "out") }}
+            {{ template "copy" (printf "vlc --rtsp-tcp %s%s" .RTSPBase .Stream) }}
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs text-slate-500">
+            <span id="publisher">Publish to <span class="font-mono">{{ .WHIPBase }}{{ .Stream }}</span></span>
+            <span id="uptime" class="tabular-nums"></span>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        window.STREAM = {{ .Stream }};
+      </script>
+      <script src="/static/js/app.js"></script>
+    </section>
+  </main>
+</body>
+</html>
