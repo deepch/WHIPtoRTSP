@@ -3,7 +3,7 @@ module github.com/deepch/WHIPtoRTSP
 go 1.26.0
 
 require (
-	github.com/deepch/vdk v0.0.36-0.20261225095729-d78b78bc1063
+	github.com/deepch/vdk v0.0.36
 	github.com/pion/rtp v1.10.6
 	github.com/pion/webrtc/v4 v4.2.30
 )
