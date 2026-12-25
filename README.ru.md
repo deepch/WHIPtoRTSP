@@ -34,7 +34,7 @@ H.264 и Opus/G.711 уходят такими, какими пришли.
 
 ## Быстрый старт
 
-Нужен Go 1.25 или новее.
+Нужен Go 1.26 или новее.
 
 ```bash
 git clone https://github.com/deepch/WHIPtoRTSP

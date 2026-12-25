@@ -32,7 +32,7 @@ no GStreamer, no transcoding: H.264 and Opus/G.711 go out as they came in.
 
 ## Quick start
 
-Requires Go 1.25 or newer.
+Requires Go 1.26 or newer.
 
 ```bash
 git clone https://github.com/deepch/WHIPtoRTSP
