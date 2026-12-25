@@ -32,6 +32,7 @@ type Server struct {
 	User, Password string
 
 	mu       sync.Mutex
+	closed   bool
 	listener net.Listener
 	conns    map[*conn]struct{}
 }
@@ -45,6 +46,11 @@ const (
 // Serve accepts connections until the listener is closed.
 func (s *Server) Serve(l net.Listener) error {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		l.Close()
+		return net.ErrClosed
+	}
 	s.listener = l
 	s.conns = map[*conn]struct{}{}
 	s.mu.Unlock()
@@ -55,6 +61,11 @@ func (s *Server) Serve(l net.Listener) error {
 		}
 		c := &conn{srv: s, nc: nc, r: bufio.NewReaderSize(nc, 4096), w: bufio.NewWriterSize(nc, 64<<10), tracks: map[int]int{}}
 		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			nc.Close()
+			return net.ErrClosed
+		}
 		s.conns[c] = struct{}{}
 		s.mu.Unlock()
 		go func() {
@@ -70,6 +81,10 @@ func (s *Server) Serve(l net.Listener) error {
 func (s *Server) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
 	var err error
 	if s.listener != nil {
 		err = s.listener.Close()
