@@ -15,7 +15,7 @@ Endpoints: [API](api.md).
 
 ## Install
 
-From source (Go 1.25 or newer):
+From source (Go 1.26 or newer):
 
 ```bash
 git clone https://github.com/deepch/WHIPtoRTSP
