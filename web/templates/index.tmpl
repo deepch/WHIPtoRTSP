@@ -1,0 +1,42 @@
+{{ template "head" . }}
+<body class="min-h-screen bg-[#f6f7f9] text-slate-900 antialiased" data-page="index">
+  {{ template "header" . }}
+  <main class="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8 lg:py-8">
+    {{ template "sidebar" . }}
+    <section class="min-w-0">
+      <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 sm:p-8">
+        <span class="grid size-11 place-items-center rounded-xl bg-slate-100 text-slate-500">
+          <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>
+        </span>
+        <h1 class="mt-4 text-lg font-semibold">Nothing is live yet</h1>
+        <p class="mt-1 max-w-xl text-sm text-slate-500">Publish with OBS or any WHIP client. The stream shows up here and on RTSP as soon as the first key frame arrives.</p>
+
+        <ol class="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 text-sm sm:grid-cols-2">
+          <li class="min-w-0 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+            <p class="font-medium">1 · OBS → Settings → Stream</p>
+            <p class="mt-1 text-slate-500">Service <b class="font-medium text-slate-700">WHIP</b>, Server:</p>
+            <div class="mt-2">{{ template "copy" (printf "%slive" .WHIPBase) }}</div>
+            {{- if .TokenRequired }}
+            <p class="mt-2 text-xs text-slate-500">Bearer Token: <span class="font-mono">token</span> from config.json</p>
+            {{- end }}
+          </li>
+          <li class="min-w-0 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+            <p class="font-medium">2 · Watch over RTSP</p>
+            <p class="mt-1 text-slate-500">ffmpeg, VLC, an NVR:</p>
+            <div class="mt-2">{{ template "copy" (printf "%slive" .RTSPBase) }}</div>
+          </li>
+        </ol>
+
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <a href="/publish/live" class="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800">
+            <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+            Publish from this browser
+          </a>
+          <span class="text-xs text-slate-400">camera and microphone, H.264 + Opus</span>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

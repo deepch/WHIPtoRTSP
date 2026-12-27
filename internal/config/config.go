@@ -75,16 +75,24 @@ func Parse(data []byte) (*Config, []string, error) {
 		warnings = append(warnings, "config: "+err.Error())
 	}
 
+	if err := cfg.Normalize(); err != nil {
+		return nil, nil, err
+	}
+	return &cfg, warnings, nil
+}
+
+// Normalize fills defaults and validates.
+func (cfg *Config) Normalize() error {
 	s := &cfg.Server
 	s.HTTPPort = addr(s.HTTPPort, DefaultHTTPPort)
 	s.RTSPPort = addr(s.RTSPPort, DefaultRTSPPort)
 	if s.WebRTCPortMin > s.WebRTCPortMax {
-		return nil, nil, errors.New("config: webrtc_port_min is above webrtc_port_max")
+		return errors.New("config: webrtc_port_min is above webrtc_port_max")
 	}
 	if (s.RTSPUser == "") != (s.RTSPPassword == "") {
-		return nil, nil, errors.New("config: set both rtsp_user and rtsp_password, or neither")
+		return errors.New("config: set both rtsp_user and rtsp_password, or neither")
 	}
-	return &cfg, warnings, nil
+	return nil
 }
 
 // addr accepts ":8083", "127.0.0.1:8083" or a bare "8083".

@@ -1,0 +1,67 @@
+{{ define "head" -}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{ if .Stream }}{{ .Stream }} · {{ end }}WHIPtoRTSP</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ef4444'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+{{- end }}
+
+{{ define "header" -}}
+<header class="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
+  <div class="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:h-16 sm:flex-row sm:items-center sm:gap-6 sm:px-6 sm:py-0">
+    <a href="/" class="flex shrink-0 items-center gap-2.5 font-semibold tracking-tight">
+      <span class="grid size-7 place-items-center rounded-lg bg-slate-900 text-white">
+        <span class="size-2.5 rounded-full bg-red-500"></span>
+      </span>
+      WHIPtoRTSP
+    </a>
+    <form action="/publish" method="get" class="flex w-full items-center gap-2 sm:ml-auto sm:max-w-md">
+      <label class="relative min-w-0 flex-1">
+        <span class="sr-only">Stream name</span>
+        <svg viewBox="0 0 24 24" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+        <input id="name" name="name" type="text" required spellcheck="false" autocomplete="off" value="{{ if .Stream }}{{ .Stream }}{{ else }}live{{ end }}"
+               placeholder="stream name"
+               class="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 font-mono text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15">
+      </label>
+      <button type="submit" class="h-10 shrink-0 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 active:scale-[0.98]">Go live</button>
+    </form>
+  </div>
+</header>
+{{- end }}
+
+{{ define "sidebar" -}}
+<aside class="min-w-0">
+  <p class="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-slate-400">Live streams</p>
+  {{- if .Streams }}
+  <nav class="flex gap-1 overflow-x-auto pb-1 text-sm lg:flex-col lg:overflow-visible">
+    {{- range .Streams }}
+    <a href="/stream/{{ . }}"
+       class="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 transition {{ if eq . $.Stream }}bg-white font-medium text-slate-900 shadow-sm ring-1 ring-slate-200{{ else }}text-slate-500 hover:bg-white hover:text-slate-900{{ end }}">
+      <span class="size-2 shrink-0 rounded-full bg-emerald-500"></span>
+      <span class="truncate">{{ . }}</span>
+    </a>
+    {{- end }}
+  </nav>
+  {{- else }}
+  <p class="rounded-lg border border-dashed border-slate-300 px-3 py-4 text-sm text-slate-500">Nothing is live. Start OBS or press Go live.</p>
+  {{- end }}
+  <a href="/publish/{{ if .Stream }}{{ .Stream }}{{ else }}live{{ end }}" class="mt-3 hidden items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-500 transition hover:bg-white hover:text-slate-900 lg:flex">
+    <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+    Publish from this browser
+  </a>
+</aside>
+{{- end }}
+
+{{ define "copy" -}}
+<div class="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+  <code class="min-w-0 flex-1 truncate font-mono text-xs text-slate-700" data-copy-text>{{ . }}</code>
+  <button type="button" data-copy title="Copy" aria-label="Copy" class="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900">
+    <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+  </button>
+</div>
+{{- end }}

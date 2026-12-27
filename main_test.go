@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,9 +17,9 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 
-	"github.com/deepch/WHIPtoRTSP/internal/config"
 	"github.com/deepch/WHIPtoRTSP/internal/hub"
 	"github.com/deepch/WHIPtoRTSP/internal/rtspserver"
+	"github.com/deepch/WHIPtoRTSP/internal/server"
 )
 
 var (
@@ -165,7 +166,7 @@ func TestWHIPToRTSP(t *testing.T) {
 			opus++
 		}
 	}
-	if l := h.List(); len(l) != 1 || l[0].Viewers != 1 {
+	if l := h.List(); len(l) != 1 || l[0].Viewers != 1 || l[0].Video != "H264 640x480" || l[0].Audio != "OPUS 48000 Hz" {
 		t.Fatalf("list %+v", l)
 	}
 }
@@ -198,13 +199,25 @@ func TestRTSPNotFoundAndAuth(t *testing.T) {
 	}
 }
 
-func TestMux(t *testing.T) {
+func TestPages(t *testing.T) {
 	h := hub.New()
 	ingest := whip.NewServer(whip.Options{NoDefaultSTUN: true})
 	defer ingest.Close()
-	hs := httptest.NewServer(newMux(h, ingest, config.Server{RTSPPort: ":5541"}))
+	web, _ := fs.Sub(webFS, "web")
+	srv, err := server.New(h, server.Options{WHIP: ingest, RTSPPort: "5541", TokenRequired: true, Web: web})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewServer(srv)
 	defer hs.Close()
-	for path, want := range map[string]string{"/": "WHIPtoRTSP", "/api/streams": `"rtsp_port":"5541"`} {
+	for path, want := range map[string]string{
+		"/":                    "Nothing is live yet",
+		"/stream/live":         "rtsp://127.0.0.1:5541/live",
+		"/publish/studio/cam1": `"/whip/studio/cam1"`,
+		"/static/css/app.css":  "tailwindcss",
+		"/static/js/app.js":    "setCodecPreferences",
+		"/api/streams":         `"rtsp_port":"5541"`,
+	} {
 		resp, err := http.Get(hs.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -212,8 +225,11 @@ func TestMux(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode != 200 || !strings.Contains(string(b), want) {
-			t.Fatalf("GET %s: %v %.200s", path, resp.Status, b)
+			t.Fatalf("GET %s: %v, want %q in %.300s", path, resp.Status, want, b)
 		}
+	}
+	if resp, _ := http.Get(hs.URL + "/api/stream/none"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("api/stream/none: %v", resp.Status)
 	}
 	resp, err := http.Post(hs.URL+"/whip/live", "text/plain", strings.NewReader("x"))
 	if err != nil {

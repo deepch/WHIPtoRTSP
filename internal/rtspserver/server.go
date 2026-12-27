@@ -32,6 +32,7 @@ type Server struct {
 	User, Password string
 
 	mu       sync.Mutex
+	closed   bool
 	listener net.Listener
 	conns    map[*conn]struct{}
 }
@@ -45,6 +46,11 @@ const (
 // Serve accepts connections until the listener is closed.
 func (s *Server) Serve(l net.Listener) error {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		l.Close()
+		return net.ErrClosed
+	}
 	s.listener = l
 	s.conns = map[*conn]struct{}{}
 	s.mu.Unlock()
@@ -55,6 +61,11 @@ func (s *Server) Serve(l net.Listener) error {
 		}
 		c := &conn{srv: s, nc: nc, r: bufio.NewReaderSize(nc, 4096), w: bufio.NewWriterSize(nc, 64<<10), tracks: map[int]int{}}
 		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			nc.Close()
+			return net.ErrClosed
+		}
 		s.conns[c] = struct{}{}
 		s.mu.Unlock()
 		go func() {
@@ -70,6 +81,10 @@ func (s *Server) Serve(l net.Listener) error {
 func (s *Server) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
 	var err error
 	if s.listener != nil {
 		err = s.listener.Close()
@@ -110,7 +125,13 @@ func (c *conn) serve() {
 		}
 	}()
 	for {
-		c.nc.SetReadDeadline(time.Now().Add(readTimeout))
+		// While playing, clients need not send keep-alives (many NVRs
+		// do not); a dead viewer is found by the write deadline instead.
+		if c.playing {
+			c.nc.SetReadDeadline(time.Time{})
+		} else {
+			c.nc.SetReadDeadline(time.Now().Add(readTimeout))
+		}
 		b, err := c.r.Peek(1)
 		if err != nil {
 			return
@@ -237,7 +258,7 @@ func (c *conn) handle(req *request) bool {
 		if st == nil {
 			return c.reply(req, 404, "Not Found", nil, "") == nil
 		}
-		sdp, err := describe(st.Codecs)
+		sdp, err := describe(st.Codecs())
 		if err != nil {
 			log.Printf("rtsp %s: %v", name, err)
 			return c.reply(req, 415, "Unsupported Media Type", nil, "") == nil
@@ -261,7 +282,7 @@ func (c *conn) handle(req *request) bool {
 		if track < 0 {
 			track = 0
 		}
-		if track >= len(st.Codecs) {
+		if track >= len(st.Codecs()) {
 			return c.reply(req, 404, "Not Found", nil, "") == nil
 		}
 		transport := req.header.Get("Transport")
@@ -349,6 +370,12 @@ func (c *conn) play(st *hub.Stream, stop chan struct{}) {
 		p := pks[int(pkt.Idx)]
 		if p == nil {
 			continue
+		}
+		if pkt.IsKeyFrame {
+			// New SPS/PPS go in front of key frames after a codec change.
+			if cs, err := cur.Streams(); err == nil && int(pkt.Idx) < len(cs) {
+				p.setCodec(cs[pkt.Idx])
+			}
 		}
 		ch := c.tracks[int(pkt.Idx)]
 		c.wmu.Lock()

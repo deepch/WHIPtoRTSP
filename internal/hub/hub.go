@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"errors"
 	"log"
 	"sort"
 	"strconv"
@@ -19,14 +20,24 @@ import (
 // Stream is one published stream.
 type Stream struct {
 	Name    string
-	Codecs  []av.CodecData
 	Started time.Time
 	Queue   *pubsub.Queue
+
+	mu     sync.Mutex
+	codecs []av.CodecData
 
 	session *whip.Session
 	viewers atomic.Int32
 	packets atomic.Int64
 	bytes   atomic.Int64
+}
+
+// Codecs returns the current codecs. They change when the publisher
+// sends new SPS/PPS (browsers raise the resolution after a few seconds).
+func (s *Stream) Codecs() []av.CodecData {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.codecs
 }
 
 // Viewer counts an RTSP viewer until the returned func is called.
@@ -36,10 +47,11 @@ func (s *Stream) Viewer() (done func()) {
 	return func() { once.Do(func() { s.viewers.Add(-1) }) }
 }
 
-// Info is the status of a stream, as the status page shows it.
+// Info is the status of a stream, as the pages and /api/streams show it.
 type Info struct {
 	Name      string    `json:"name"`
-	Codecs    []string  `json:"codecs"`
+	Video     string    `json:"video,omitempty"` // "H264 1280x720"
+	Audio     string    `json:"audio,omitempty"` // "OPUS 48000 Hz"
 	Started   time.Time `json:"started"`
 	Publisher string    `json:"publisher"`
 	UserAgent string    `json:"user_agent"`
@@ -77,32 +89,48 @@ func (h *Hub) Get(name string) *Stream {
 	return h.streams[name]
 }
 
-// List returns the status of every stream, sorted by name.
-func (h *Hub) List() []Info {
+// Names returns the live stream names, sorted.
+func (h *Hub) Names() []string {
 	h.mu.Lock()
-	all := make([]*Stream, 0, len(h.streams))
-	for _, s := range h.streams {
-		all = append(all, s)
+	out := make([]string, 0, len(h.streams))
+	for name := range h.streams {
+		out = append(out, name)
 	}
 	h.mu.Unlock()
-	out := make([]Info, 0, len(all))
-	for _, s := range all {
-		i := Info{
-			Name:      s.Name,
-			Started:   s.Started,
-			Publisher: s.session.RemoteAddr(),
-			UserAgent: s.session.UserAgent(),
-			Viewers:   int(s.viewers.Load()),
-			Packets:   s.packets.Load(),
-			Bytes:     s.bytes.Load(),
-		}
-		for _, c := range s.Codecs {
-			i.Codecs = append(i.Codecs, describe(c))
-		}
-		out = append(out, i)
-	}
-	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
+	sort.Strings(out)
 	return out
+}
+
+// List returns the status of every stream, sorted by name.
+func (h *Hub) List() []Info {
+	out := []Info{}
+	for _, name := range h.Names() {
+		if s := h.Get(name); s != nil {
+			out = append(out, s.Info())
+		}
+	}
+	return out
+}
+
+// Info returns the status of the stream.
+func (s *Stream) Info() Info {
+	i := Info{
+		Name:      s.Name,
+		Started:   s.Started,
+		Publisher: s.session.RemoteAddr(),
+		UserAgent: s.session.UserAgent(),
+		Viewers:   int(s.viewers.Load()),
+		Packets:   s.packets.Load(),
+		Bytes:     s.bytes.Load(),
+	}
+	for _, c := range s.Codecs() {
+		if c.Type().IsVideo() {
+			i.Video = describe(c)
+		} else {
+			i.Audio = describe(c)
+		}
+	}
+	return i
 }
 
 func describe(c av.CodecData) string {
@@ -138,7 +166,7 @@ func (h *Hub) Publish(sess *whip.Session) {
 		log.Printf("whip %s: %v", name, err)
 		return
 	}
-	s := &Stream{Name: name, Codecs: codecs, Started: time.Now(), Queue: q, session: sess}
+	s := &Stream{Name: name, Started: time.Now(), Queue: q, session: sess, codecs: codecs}
 
 	h.mu.Lock()
 	old := h.streams[name]
@@ -160,6 +188,20 @@ func (h *Hub) Publish(sess *whip.Session) {
 	}()
 	for {
 		pkt, err := sess.ReadPacket()
+		if errors.Is(err, whip.ErrCodecChanged) {
+			if codecs, err = sess.Streams(); err != nil {
+				return
+			}
+			s.mu.Lock()
+			s.codecs = codecs
+			s.mu.Unlock()
+			log.Printf("whip %s: codecs changed: %v", name, codecTypes(codecs))
+			// Viewers resume at the next key frame with the new SPS/PPS.
+			if err := q.WriteHeader(codecs); err != nil {
+				return
+			}
+			continue
+		}
 		if err != nil {
 			log.Printf("whip %s: ended: %v", name, err)
 			return

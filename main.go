@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -28,6 +27,7 @@ import (
 	"github.com/deepch/WHIPtoRTSP/internal/config"
 	"github.com/deepch/WHIPtoRTSP/internal/hub"
 	"github.com/deepch/WHIPtoRTSP/internal/rtspserver"
+	"github.com/deepch/WHIPtoRTSP/internal/server"
 )
 
 //go:embed web
@@ -42,18 +42,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stderr io.Writer) error {
-	fl := flag.NewFlagSet("whiptortsp", flag.ContinueOnError)
-	fl.SetOutput(stderr)
-	path := fl.String("config", "config.json", "path to config.json")
-	if err := fl.Parse(args); err != nil {
-		return err
-	}
-	cfg, warnings, err := config.Load(*path)
+	cfg, err := loadConfig(args, stderr)
 	if err != nil {
 		return err
-	}
-	for _, w := range warnings {
-		log.Print(w)
 	}
 	s := cfg.Server
 
@@ -90,16 +81,31 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	go rs.Serve(rl)
 	defer rs.Close()
 
-	hs := &http.Server{Addr: s.HTTPPort, Handler: newMux(h, ingest, s), ReadHeaderTimeout: 10 * time.Second}
+	web, _ := fs.Sub(webFS, "web")
+	srv, err := server.New(h, server.Options{
+		WHIP:          ingest,
+		RTSPPort:      port(s.RTSPPort),
+		TokenRequired: s.Token != "",
+		ICEServers:    s.ICEServers,
+		ICEUsername:   s.ICEUsername,
+		ICECredential: s.ICECredential,
+		NoDefaultSTUN: s.NoDefaultSTUN,
+		Web:           web,
+	})
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{Addr: s.HTTPPort, Handler: srv, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServe() }()
-	log.Printf("WHIP on http://%s/whip/<name>, RTSP on rtsp://%s/<name>, status on http://%s/", local(s.HTTPPort), local(s.RTSPPort), local(s.HTTPPort))
+	log.Printf("WHIP on http://%s/whip/<name>, RTSP on rtsp://%s/<name>, web UI on http://%s/", local(s.HTTPPort), local(s.RTSPPort), local(s.HTTPPort))
 
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
 	}
+	log.Print("shutting down")
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := hs.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -108,18 +114,34 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	return nil
 }
 
-// newMux serves WHIP on /whip/<name>, the stream list on /api/streams
-// and the status page on /.
-func newMux(h *hub.Hub, ingest http.Handler, s config.Server) *http.ServeMux {
-	web, _ := fs.Sub(webFS, "web")
-	mux := http.NewServeMux()
-	mux.Handle("/whip/", ingest)
-	mux.HandleFunc("/api/streams", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"rtsp_port": rtspPort(s.RTSPPort), "token": s.Token != "", "streams": h.List()})
-	})
-	mux.Handle("/", http.FileServerFS(web))
-	return mux
+// loadConfig reads -config, or builds a config from flags when the default
+// config.json does not exist.
+func loadConfig(args []string, stderr io.Writer) (*config.Config, error) {
+	fl := flag.NewFlagSet("whiptortsp", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	path := fl.String("config", "config.json", "path to the config file")
+	listen := fl.String("listen", config.DefaultHTTPPort, "HTTP listen address (WHIP and web UI), used without a config file")
+	rtsp := fl.String("rtsp", config.DefaultRTSPPort, "RTSP listen address, used without a config file")
+	token := fl.String("token", "", "WHIP Bearer token, used without a config file")
+	if err := fl.Parse(args); err != nil {
+		return nil, err
+	}
+	explicit := false
+	fl.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
+
+	cfg, warnings, err := config.Load(*path)
+	for _, w := range warnings {
+		log.Print(w)
+	}
+	switch {
+	case err == nil:
+		return cfg, nil
+	case explicit || !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	}
+	log.Printf("%s not found, using flags", *path)
+	cfg = &config.Config{Server: config.Server{HTTPPort: *listen, RTSPPort: *rtsp, Token: *token}}
+	return cfg, cfg.Normalize()
 }
 
 // local makes ":8083" printable as "127.0.0.1:8083".
@@ -130,10 +152,10 @@ func local(addr string) string {
 	return addr
 }
 
-func rtspPort(addr string) string {
-	_, port, err := net.SplitHostPort(addr)
+func port(addr string) string {
+	_, p, err := net.SplitHostPort(addr)
 	if err != nil {
 		return addr
 	}
-	return port
+	return p
 }
