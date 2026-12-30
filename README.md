@@ -1,6 +1,14 @@
-**English** · [Русский](README.ru.md)
+**English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md) · [Français](README.fr.md)
 
 # WHIPtoRTSP
+
+[![Go 1.26.0](https://img.shields.io/badge/Go-1.26.0-007d9c)](go.mod) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Guide](doc/guide.md) · [API](doc/api.md) · [Configuration](config.json) · [Compose](doc/compose.yaml) · [Source build](go.mod)
+
+**Media path** · WHIP → RTSP · H.264 · Opus / G.711
+
+Publish from a browser or OBS. Open the RTSP address in VLC or a recorder.
 
 Publish from OBS, a browser or any WHIP client over WebRTC, and read the
 stream as RTSP with ffmpeg, VLC or an NVR. One small Go binary, no ffmpeg,
@@ -195,3 +203,62 @@ in `web/`, rebuild the CSS with the standalone
 ## License
 
 MIT. Author: [deepch](https://github.com/deepch).
+
+## Local setup · Go 1.26.0+
+
+Use a test source you control. Keep credentials outside the checkout. Run one server at a time. Use the browser publisher or OBS to send H.264.
+
+```sh
+git clone https://github.com/deepch/WHIPtoRTSP.git
+cd WHIPtoRTSP
+go run . -config config.json
+```
+
+### Local sample · [config.json](config.json)
+
+```json
+{
+  "server": {
+    "http_port": ":8083",
+    "rtsp_port": ":5541",
+    "token": "",
+    "ice_servers": [],
+    "ice_candidates": [],
+    "webrtc_port": 0
+  }
+}
+```
+
+Open the page below. Check the first keyframe, codec support and firewall rules if the player stays blank.
+
+<http://127.0.0.1:8083/publish/demo> · [API](doc/api.md) `POST /whip/demo`
+
+Use H.264 with a short keyframe interval. For WebRTC, check ICE connectivity even when HTTP works.
+
+`ffplay -rtsp_transport tcp rtsp://127.0.0.1:5541/demo`
+
+### Docker Compose · Linux
+
+Build the image locally. The Compose example uses host networking on Linux. Use a private network.
+
+```sh
+docker compose -f doc/compose.yaml up --build
+```
+
+In a container, loopback points to the container. For a source on the host, use a reachable address in a private copy of the configuration.
+
+For bridge networking, set the following fields under server and advertise a reachable host address in ice_candidates. `webrtc_port=8443`.
+
+```sh
+docker build -t whiptortsp:local .
+docker run --rm -p 8083:8083 -p 8443:8443/udp -p 8443:8443/tcp -p 5541:5541 -v "$PWD/config.json:/app/config.json:ro" whiptortsp:local
+```
+
+### Verify the checkout
+
+```sh
+go test -short ./...
+python3 .github/check_docs.py
+```
+
+Related projects · [RTSPtoWeb](https://github.com/deepch/RTSPtoWeb) · [RTSPtoWebRTC](https://github.com/deepch/RTSPtoWebRTC) · [vdk](https://github.com/deepch/vdk) · [MIT](LICENSE)

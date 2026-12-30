@@ -1,6 +1,14 @@
-[English](README.md) · **Русский**
+[English](README.md) · **Русский** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Deutsch](README.de.md) · [Français](README.fr.md)
 
 # WHIPtoRTSP
+
+[![Go 1.26.0](https://img.shields.io/badge/Go-1.26.0-007d9c)](go.mod) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Руководство](doc/guide.md) · [API](doc/api.md) · [Конфигурация](config.json) · [Compose](doc/compose.yaml) · [Сборка из исходников](go.mod)
+
+**Путь медиаданных** · WHIP → RTSP · H.264 · Opus / G.711
+
+Публикуйте из браузера или OBS. Откройте RTSP в VLC или регистраторе.
 
 Публикуйте из OBS, браузера или любого WHIP-клиента по WebRTC и забирайте
 поток по RTSP через ffmpeg, VLC или видеорегистратор. Один небольшой
@@ -198,3 +206,62 @@ go test -race ./...
 ## Лицензия
 
 MIT. Автор: [deepch](https://github.com/deepch).
+
+## Локальный запуск · Go 1.26.0+
+
+Используйте свой тестовый источник. Храните пароли вне рабочей копии. Запускайте по одному серверу. Передавайте H.264 через страницу публикации или OBS.
+
+```sh
+git clone https://github.com/deepch/WHIPtoRTSP.git
+cd WHIPtoRTSP
+go run . -config config.json
+```
+
+### Конфигурация · [config.json](config.json)
+
+```json
+{
+  "server": {
+    "http_port": ":8083",
+    "rtsp_port": ":5541",
+    "token": "",
+    "ice_servers": [],
+    "ice_candidates": [],
+    "webrtc_port": 0
+  }
+}
+```
+
+Откройте страницу ниже. Если нет изображения, проверьте первый ключевой кадр, поддержку кодека и правила брандмауэра.
+
+<http://127.0.0.1:8083/publish/demo> · [API](doc/api.md) `POST /whip/demo`
+
+Выберите H.264 с коротким интервалом ключевых кадров. Для WebRTC проверьте ICE, даже если HTTP работает.
+
+`ffplay -rtsp_transport tcp rtsp://127.0.0.1:5541/demo`
+
+### Docker Compose · Linux
+
+Соберите образ локально. Пример Compose использует сеть хоста в Linux. Работайте в частной сети.
+
+```sh
+docker compose -f doc/compose.yaml up --build
+```
+
+В контейнере локальный адрес ведёт в сам контейнер. Для источника на хосте укажите доступный адрес в отдельной копии конфигурации.
+
+Для сети bridge задайте эти поля в server и укажите доступный адрес хоста в ice_candidates. `webrtc_port=8443`.
+
+```sh
+docker build -t whiptortsp:local .
+docker run --rm -p 8083:8083 -p 8443:8443/udp -p 8443:8443/tcp -p 5541:5541 -v "$PWD/config.json:/app/config.json:ro" whiptortsp:local
+```
+
+### Разработка
+
+```sh
+go test -short ./...
+python3 .github/check_docs.py
+```
+
+Связанные проекты · [RTSPtoWeb](https://github.com/deepch/RTSPtoWeb) · [RTSPtoWebRTC](https://github.com/deepch/RTSPtoWebRTC) · [vdk](https://github.com/deepch/vdk) · [MIT](LICENSE)
