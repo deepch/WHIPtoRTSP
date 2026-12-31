@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/deepch/vdk v0.0.36
 	github.com/pion/rtp v1.10.6
+	github.com/pion/rtp/v2 v2.0.0
 	github.com/pion/webrtc/v4 v4.2.31
 )
 
